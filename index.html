@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bin Packing — Genetic Algorithm</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #050a14;
+    --panel: #0b1629;
+    --border: #1a3a6a;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --accent3: #39ff14;
+    --text: #c8e0ff;
+    --dim: #4a6a9a;
+    --danger: #ff3366;
+    --warn: #ffaa00;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .header {
+    text-align: center;
+    padding: 28px 20px 18px;
+    position: relative;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(0,212,255,0.05) 0%, transparent 100%);
+  }
+
+  .header h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1.4rem, 3vw, 2.2rem);
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    background: linear-gradient(135deg, var(--accent) 0%, #7b5ea7 50%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .header p {
+    color: var(--dim);
+    font-size: 0.78rem;
+    margin-top: 6px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .badge {
+    display: inline-block;
+    background: rgba(0,212,255,0.1);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 2px 10px;
+    border-radius: 2px;
+    font-size: 0.68rem;
+    letter-spacing: 0.15em;
+    margin: 0 4px;
+  }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 14px;
+    padding: 14px;
+    max-width: 1600px;
+    margin: 0 auto;
+    position: relative; z-index: 1;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.5;
+  }
+
+  .panel-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.25em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .panel-title::before {
+    content: '▶';
+    font-size: 0.55rem;
+    color: var(--accent2);
+  }
+
+  .sidebar {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .config-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .cfg-item label {
+    display: block;
+    font-size: 0.62rem;
+    color: var(--dim);
+    letter-spacing: 0.1em;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+
+  .cfg-item input, .cfg-item select {
+    width: 100%;
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.8rem;
+    padding: 6px 8px;
+    border-radius: 2px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .cfg-item input:focus, .cfg-item select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 8px rgba(0,212,255,0.2);
+  }
+
+  .cfg-item.full { grid-column: 1 / -1; }
+
+  .btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    padding: 10px 16px;
+    border-radius: 2px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    width: 100%;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #003d5c, #006a8a);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 12px rgba(0,212,255,0.15);
+  }
+
+  .btn-primary:hover {
+    background: linear-gradient(135deg, #005070, #00a0c8);
+    box-shadow: 0 0 20px rgba(0,212,255,0.35);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.4; cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    background: rgba(255,107,53,0.1);
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    margin-top: 6px;
+  }
+
+  .btn-secondary:hover {
+    background: rgba(255,107,53,0.2);
+    box-shadow: 0 0 14px rgba(255,107,53,0.25);
+  }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .stat-box {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 10px 10px 8px;
+    text-align: center;
+  }
+
+  .stat-box .label {
+    font-size: 0.58rem;
+    color: var(--dim);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .stat-box .value {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin-top: 3px;
+  }
+
+  .stat-box .value.accent  { color: var(--accent); }
+  .stat-box .value.accent2 { color: var(--accent2); }
+  .stat-box .value.accent3 { color: var(--accent3); }
+  .stat-box .value.warn    { color: var(--warn); }
+
+  .progress-wrap {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    height: 12px;
+    overflow: hidden;
+  }
+
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #7b5ea7);
+    width: 0%;
+    transition: width 0.1s;
+    box-shadow: 0 0 8px rgba(0,212,255,0.5);
+  }
+
+  .progress-label {
+    font-size: 0.62rem;
+    color: var(--dim);
+    margin-top: 4px;
+    text-align: right;
+  }
+
+  .log-box {
+    background: rgba(0,0,0,0.5);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    height: 130px;
+    overflow-y: auto;
+    padding: 8px;
+    font-size: 0.68rem;
+    line-height: 1.7;
+  }
+
+  .log-box::-webkit-scrollbar { width: 4px; }
+  .log-box::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .log-line { color: var(--dim); }
+  .log-line.hi { color: var(--accent3); }
+  .log-line.warn { color: var(--warn); }
+  .log-line.err { color: var(--danger); }
+
+  .fit-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.68rem;
+  }
+
+  .fit-table th {
+    color: var(--dim);
+    text-align: left;
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .fit-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid rgba(26,58,106,0.4);
+  }
+
+  .fit-table tr:hover td { background: rgba(0,212,255,0.04); }
+
+  .right-col {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .top-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  #canvas3d {
+    width: 100%;
+    height: 380px;
+    border-radius: 3px;
+    display: block;
+    cursor: grab;
+  }
+
+  #canvas3d:active { cursor: grabbing; }
+
+  .canvas-wrap {
+    position: relative;
+  }
+
+  .canvas-overlay {
+    position: absolute;
+    top: 10px; left: 10px;
+    font-size: 0.6rem;
+    color: var(--dim);
+    pointer-events: none;
+    line-height: 1.8;
+  }
+
+  .canvas-overlay span { color: var(--accent); }
+
+  #fitnessChart { max-height: 360px; }
+
+  .bins-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .bin-card {
+    background: rgba(0,0,0,0.35);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 10px 12px;
+    min-width: 130px;
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .bin-card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 0 12px rgba(0,212,255,0.15);
+  }
+
+  .bin-card.overfull {
+    border-color: var(--danger);
+    box-shadow: 0 0 10px rgba(255,51,102,0.2);
+  }
+
+  .bin-card .bin-label {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.7rem;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  .bin-card .bin-load {
+    font-size: 0.65rem;
+    color: var(--dim);
+    margin-bottom: 6px;
+  }
+
+  .bin-card.overfull .bin-load { color: var(--danger); }
+
+  .fill-bar-wrap {
+    background: rgba(0,0,0,0.4);
+    border-radius: 1px;
+    height: 6px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+
+  .fill-bar {
+    height: 100%;
+    border-radius: 1px;
+    transition: width 0.4s;
+  }
+
+  .fill-bar.ok     { background: linear-gradient(90deg, #006040, var(--accent3)); }
+  .fill-bar.warn   { background: linear-gradient(90deg, #604000, var(--warn)); }
+  .fill-bar.danger { background: linear-gradient(90deg, #600020, var(--danger)); }
+
+  .items-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .item-chip {
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.25);
+    color: var(--accent);
+    font-size: 0.6rem;
+    padding: 2px 6px;
+    border-radius: 1px;
+  }
+
+  .sel-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.62rem;
+    color: var(--dim);
+    margin-right: 8px;
+  }
+
+  .sel-tag .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+  }
+
+  @media (max-width: 980px) {
+    .main-grid {
+      grid-template-columns: 1fr;
+    }
+    .sidebar { grid-column: 1; grid-row: auto; }
+    .right-col { grid-column: 1; grid-row: auto; }
+    .top-row { grid-template-columns: 1fr; }
+  }
+
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: 110%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1a2a4a;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 0.65rem;
+    padding: 5px 9px;
+    white-space: nowrap;
+    border-radius: 2px;
+    z-index: 100;
+    pointer-events: none;
+  }
+
+  .glow { animation: glow 2s ease-in-out infinite alternate; }
+  @keyframes glow {
+    from { text-shadow: 0 0 4px var(--accent3); }
+    to   { text-shadow: 0 0 14px var(--accent3), 0 0 28px var(--accent3); }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>BIN PACKING · GENETIC ALGORITHM</h1>
+  <p>
+    <span class="badge">DAA PROJECT</span>
+    <span class="badge">3D VISUALIZATION</span>
+    <span class="badge">ADVANCED GA</span>
+  </p>
+</div>
+
+<div class="main-grid">
+
+  <div class="sidebar">
+
+    <div class="panel">
+      <div class="panel-title">GA Parameters</div>
+      <div class="config-grid">
+        <div class="cfg-item">
+          <label>Population</label>
+          <input type="number" id="cfgPop" value="80" min="10" max="300"/>
+        </div>
+        <div class="cfg-item">
+          <label>Generations</label>
+          <input type="number" id="cfgGen" value="300" min="50" max="2000"/>
+        </div>
+        <div class="cfg-item">
+          <label>Mutation Rate</label>
+          <input type="number" id="cfgMut" value="0.12" min="0.01" max="0.5" step="0.01"/>
+        </div>
+        <div class="cfg-item">
+          <label>Elitism Size</label>
+          <input type="number" id="cfgElite" value="5" min="1" max="20"/>
+        </div>
+        <div class="cfg-item">
+          <label>Bin Capacity</label>
+          <input type="number" id="cfgCap" value="15" min="5" max="100"/>
+        </div>
+        <div class="cfg-item">
+          <label>Selection</label>
+          <select id="cfgSel">
+            <option value="tournament">Tournament</option>
+            <option value="roulette">Roulette</option>
+            <option value="rank">Rank-Based</option>
+          </select>
+        </div>
+        <div class="cfg-item">
+          <label>Crossover</label>
+          <select id="cfgCross">
+            <option value="twopoint">Two-Point</option>
+            <option value="uniform">Uniform</option>
+            <option value="onepoint">One-Point</option>
+          </select>
+        </div>
+        <div class="cfg-item">
+          <label>Dataset</label>
+          <select id="cfgData">
+            <option value="medium">Medium (12 items)</option>
+            <option value="large">Large (20 items)</option>
+            <option value="hard">Hard (30 items)</option>
+            <option value="original">Original (6 items)</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="btnRun" onclick="runGA()">▶ RUN ALGORITHM</button>
+      <button class="btn btn-secondary" onclick="resetAll()">↺ RESET</button>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Live Statistics</div>
+      <div class="stat-grid">
+        <div class="stat-box" data-tip="Current generation">
+          <div class="label">Generation</div>
+          <div class="value accent" id="statGen">—</div>
+        </div>
+        <div class="stat-box" data-tip="Best fitness score (lower = better)">
+          <div class="label">Best Fitness</div>
+          <div class="value accent2" id="statFit">—</div>
+        </div>
+        <div class="stat-box" data-tip="Number of bins used">
+          <div class="label">Bins Used</div>
+          <div class="value accent3 glow" id="statBins">—</div>
+        </div>
+        <div class="stat-box" data-tip="Constraint violations (overfilled bins)">
+          <div class="label">Violations</div>
+          <div class="value warn" id="statViol">—</div>
+        </div>
+        <div class="stat-box" data-tip="Average population fitness">
+          <div class="label">Avg Fitness</div>
+          <div class="value" id="statAvg" style="color:var(--dim)">—</div>
+        </div>
+        <div class="stat-box" data-tip="Population diversity (unique chromosomes)">
+          <div class="label">Diversity</div>
+          <div class="value" id="statDiv" style="color:var(--dim)">—</div>
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <div style="display:flex;justify-content:space-between;font-size:0.62rem;color:var(--dim);margin-bottom:4px">
+          <span>EVOLUTION PROGRESS</span>
+          <span id="progPct">0%</span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Algorithm Features</div>
+      <div style="font-size:0.65rem;line-height:2;color:var(--dim)">
+        <div>✦ <span style="color:var(--accent)">Adaptive Mutation</span> — rate decays over time</div>
+        <div>✦ <span style="color:var(--accent)">Elitism</span> — top-N preserved each gen</div>
+        <div>✦ <span style="color:var(--accent)">Tournament / Roulette / Rank</span> selection</div>
+        <div>✦ <span style="color:var(--accent)">Two-Point / Uniform</span> crossover</div>
+        <div>✦ <span style="color:var(--accent)">Penalty Function</span> for infeasible solutions</div>
+        <div>✦ <span style="color:var(--accent)">Diversity Injection</span> on stagnation</div>
+        <div>✦ <span style="color:var(--accent)">Greedy Initialisation</span> (FFD heuristic seed)</div>
+        <div>✦ <span style="color:var(--accent)">3D WebGL Rendering</span> — orbit controls</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Event Log</div>
+      <div class="log-box" id="logBox">
+        <div class="log-line">System ready. Configure parameters and run.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="right-col">
+
+    <div class="top-row">
+
+      <div class="panel" style="padding:10px">
+        <div class="panel-title">3D Bin Visualization
+          <span style="margin-left:auto;font-size:0.58rem;color:var(--dim)">drag to orbit · scroll to zoom</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="canvas3d"></canvas>
+          <div class="canvas-overlay">
+            <div>Orbit: <span>Left drag</span></div>
+            <div>Zoom:  <span>Scroll</span></div>
+            <div>Pan:   <span>Right drag</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Fitness Evolution</div>
+        <canvas id="fitnessChart"></canvas>
+        <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+          <div class="sel-tag"><span class="dot" style="background:var(--accent)"></span>Best</div>
+          <div class="sel-tag"><span class="dot" style="background:var(--accent2)"></span>Average</div>
+          <div class="sel-tag"><span class="dot" style="background:var(--dim)"></span>Worst</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Optimal Packing Layout
+        <span id="packingInfo" style="margin-left:auto;font-size:0.62rem;color:var(--dim)"></span>
+      </div>
+      <div class="bins-row" id="binsRow">
+        <div style="color:var(--dim);font-size:0.72rem;padding:20px">Run the algorithm to see bin assignments.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Method Comparison
+        <span style="margin-left:auto;font-size:0.58rem;color:var(--dim)">vs classical heuristics</span>
+      </div>
+      <table class="fit-table" id="cmpTable">
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th>Bins Used</th>
+            <th>Violations</th>
+            <th>Efficiency %</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody id="cmpBody">
+          <tr><td colspan="5" style="color:var(--dim);text-align:center;padding:14px">Run GA to populate comparison data</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+const DATASETS = {
+  original: {
+    weights: [4, 8, 1, 4, 2, 1],
+    capacity: 10,
+    label: "Original (6 items, cap=10)"
+  },
+  medium: {
+    weights: [7, 3, 9, 2, 6, 5, 8, 4, 1, 7, 3, 6],
+    capacity: 15,
+    label: "Medium (12 items, cap=15)"
+  },
+  large: {
+    weights: [5,9,3,7,2,8,4,6,1,9,3,5,7,2,8,4,6,3,7,5],
+    capacity: 18,
+    label: "Large (20 items, cap=18)"
+  },
+  hard: {
+    weights: [4,9,2,7,5,3,8,6,1,9,4,7,3,6,2,8,5,1,7,4,9,3,6,2,8,5,4,7,3,6],
+    capacity: 20,
+    label: "Hard (30 items, cap=20)"
+  }
+};
+
+let running = false;
+let stopFlag = false;
+let chartInst = null;
+let chartData = { labels:[], best:[], avg:[], worst:[] };
+let scene3d, camera3d, renderer3d, animFrameId;
+let orbitState = { dragging:false, rightDrag:false, lastX:0, lastY:0,
+                   rotX:0.4, rotY:0.6, zoom:5, panX:0, panY:0 };
+
+function log(msg, cls='') {
+  const box = document.getElementById('logBox');
+  const d = document.createElement('div');
+  d.className = 'log-line ' + cls;
+  const now = new Date();
+  d.textContent = `[${now.toLocaleTimeString()}] ${msg}`;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+
+function randInt(n) { return Math.floor(Math.random() * n); }
+function randFloat() { return Math.random(); }
+
+function createChromosome(n) {
+  return Array.from({length:n}, () => randInt(n));
+}
+
+function ffdChromosome(weights, capacity) {
+  const n = weights.length;
+  const order = Array.from({length:n},(_,i)=>i).sort((a,b)=>weights[b]-weights[a]);
+  const bins = [];
+  const assignment = new Array(n).fill(0);
+  for (const i of order) {
+    let placed = false;
+    for (let b = 0; b < bins.length; b++) {
+      if (bins[b] + weights[i] <= capacity) {
+        bins[b] += weights[i];
+        assignment[i] = b;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      assignment[i] = bins.length;
+      bins.push(weights[i]);
+    }
+  }
+  return assignment;
+}
+
+function normalise(c) {
+  const map = {};
+  let next = 0;
+  return c.map(v => {
+    if (!(v in map)) map[v] = next++;
+    return map[v];
+  });
+}
+
+function fitness(c, weights, capacity) {
+  const load = {};
+  for (let i = 0; i < c.length; i++) {
+    load[c[i]] = (load[c[i]] || 0) + weights[i];
+  }
+  const bins = Object.keys(load).length;
+  let penalty = 0;
+  for (const b in load) {
+    if (load[b] > capacity) penalty += (load[b] - capacity);
+  }
+  return bins + penalty * 15;
+}
+
+function violations(c, weights, capacity) {
+  const load = {};
+  for (let i = 0; i < c.length; i++)
+    load[c[i]] = (load[c[i]]||0) + weights[i];
+  let v = 0;
+  for (const b in load) if (load[b]>capacity) v++;
+  return v;
+}
+
+function tournamentSelect(pop, weights, capacity, k=4) {
+  let best = null, bestF = Infinity;
+  for (let i=0;i<k;i++) {
+    const idx = randInt(pop.length);
+    const f = fitness(pop[idx], weights, capacity);
+    if (f < bestF) { bestF=f; best=pop[idx]; }
+  }
+  return best;
+}
+
+function rouletteSelect(pop, fitArr) {
+  const max = Math.max(...fitArr);
+  const inv = fitArr.map(f => max - f + 1);
+  const total = inv.reduce((a,b)=>a+b,0);
+  let r = randFloat() * total;
+  for (let i=0;i<pop.length;i++) {
+    r -= inv[i];
+    if (r <= 0) return pop[i];
+  }
+  return pop[pop.length-1];
+}
+
+function rankSelect(pop, fitArr) {
+  const ranked = fitArr.map((f,i)=>({i,f})).sort((a,b)=>a.f-b.f);
+  const n = pop.length;
+  const weights_ = ranked.map((_,k)=> n - k);
+  const total = weights_.reduce((a,b)=>a+b,0);
+  let r = randFloat() * total;
+  for (let i=0;i<n;i++) {
+    r -= weights_[i];
+    if (r<=0) return pop[ranked[i].i];
+  }
+  return pop[ranked[n-1].i];
+}
+
+function twoPointCrossover(p1, p2) {
+  const n = p1.length;
+  let a = randInt(n), b = randInt(n);
+  if (a > b) [a,b] = [b,a];
+  const child = p1.slice();
+  for (let i=a;i<=b;i++) child[i] = p2[i];
+  return child;
+}
+
+function uniformCrossover(p1, p2) {
+  return p1.map((v,i) => randFloat()<0.5 ? v : p2[i]);
+}
+
+function onePointCrossover(p1, p2) {
+  const pt = randInt(p1.length);
+  return [...p1.slice(0,pt), ...p2.slice(pt)];
+}
+
+function mutate(c, rate, n) {
+  const child = c.slice();
+  for (let i=0;i<child.length;i++) {
+    if (randFloat() < rate) child[i] = randInt(n);
+  }
+  if (randFloat() < 0.05) {
+    const labels = [...new Set(child)];
+    if (labels.length > 1) {
+      const from = labels[randInt(labels.length)];
+      const to   = labels[randInt(labels.length)];
+      for (let i=0;i<child.length;i++) if(child[i]===from) child[i]=to;
+    }
+  }
+  return child;
+}
+
+function diversity(pop) {
+  const set = new Set(pop.map(c=>c.join(',')));
+  return Math.round(set.size / pop.length * 100);
+}
+
+function firstFit(weights, capacity) {
+  const bins = [];
+  for (const w of weights) {
+    let placed = false;
+    for (let b=0;b<bins.length;b++) {
+      if (bins[b]+w<=capacity) { bins[b]+=w; placed=true; break; }
+    }
+    if (!placed) bins.push(w);
+  }
+  return bins.length;
+}
+
+function firstFitDecreasing(weights, capacity) {
+  return firstFit([...weights].sort((a,b)=>b-a), capacity);
+}
+
+function nextFit(weights, capacity) {
+  let bins=1, cur=0;
+  for (const w of weights) {
+    if (cur+w<=capacity) cur+=w;
+    else { cur=w; bins++; }
+  }
+  return bins;
+}
+
+function bestFit(weights, capacity) {
+  const bins = [];
+  for (const w of weights) {
+    let best=-1, bestRem=Infinity;
+    for (let b=0;b<bins.length;b++) {
+      const rem = capacity - bins[b];
+      if (rem>=w && rem-w < bestRem) { bestRem=rem-w; best=b; }
+    }
+    if (best===-1) bins.push(w);
+    else bins[best]+=w;
+  }
+  return bins.length;
+}
+
+function initChart() {
+  const ctx = document.getElementById('fitnessChart').getContext('2d');
+  if (chartInst) chartInst.destroy();
+  chartData = { labels:[], best:[], avg:[], worst:[] };
+  chartInst = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: chartData.labels,
+      datasets: [
+        { label:'Best',  data:chartData.best,  borderColor:'#00d4ff', borderWidth:2, pointRadius:0, tension:0.3, fill:false },
+        { label:'Avg',   data:chartData.avg,   borderColor:'#ff6b35', borderWidth:1.5, pointRadius:0, tension:0.3, fill:false, borderDash:[4,3] },
+        { label:'Worst', data:chartData.worst, borderColor:'#4a6a9a', borderWidth:1, pointRadius:0, tension:0.3, fill:false, borderDash:[2,4] }
+      ]
+    },
+    options: {
+      responsive: true,
+      animation: false,
+      interaction: { mode:'index', intersect:false },
+      plugins: {
+        legend: { labels:{ color:'#4a6a9a', font:{family:'Share Tech Mono',size:11} } },
+        tooltip: { backgroundColor:'#0b1629', borderColor:'#1a3a6a', borderWidth:1,
+                   titleColor:'#00d4ff', bodyColor:'#c8e0ff',
+                   titleFont:{family:'Orbitron',size:10}, bodyFont:{family:'Share Tech Mono',size:10} }
+      },
+      scales: {
+        x: { ticks:{color:'#4a6a9a',font:{family:'Share Tech Mono',size:9},maxTicksLimit:10},
+             grid:{color:'rgba(26,58,106,0.3)'} },
+        y: { ticks:{color:'#4a6a9a',font:{family:'Share Tech Mono',size:9}},
+             grid:{color:'rgba(26,58,106,0.3)'} }
+      }
+    }
+  });
+}
+
+function updateChart(gen, bestF, avgF, worstF) {
+  if (gen % 5 !== 0 && gen !== 1) return;
+  chartData.labels.push(gen);
+  chartData.best.push(bestF);
+  chartData.avg.push(avgF);
+  chartData.worst.push(worstF);
+  chartInst.update();
+}
+
+function init3D() {
+  const canvas = document.getElementById('canvas3d');
+  if (renderer3d) { renderer3d.dispose(); }
+
+  renderer3d = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+  renderer3d.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer3d.setSize(canvas.clientWidth, canvas.clientHeight);
+  renderer3d.shadowMap.enabled = true;
+  renderer3d.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  scene3d = new THREE.Scene();
+  scene3d.background = new THREE.Color(0x050a14);
+  scene3d.fog = new THREE.FogExp2(0x050a14, 0.04);
+
+  camera3d = new THREE.PerspectiveCamera(50, canvas.clientWidth/canvas.clientHeight, 0.1, 200);
+  updateCameraFromOrbit();
+
+  const amb = new THREE.AmbientLight(0x223366, 0.6);
+  scene3d.add(amb);
+
+  const dir = new THREE.DirectionalLight(0x00d4ff, 0.8);
+  dir.position.set(5, 10, 5);
+  dir.castShadow = true;
+  scene3d.add(dir);
+
+  const pt1 = new THREE.PointLight(0xff6b35, 1.2, 30);
+  pt1.position.set(-4, 4, -4);
+  scene3d.add(pt1);
+
+  const pt2 = new THREE.PointLight(0x39ff14, 0.8, 20);
+  pt2.position.set(4, 2, 4);
+  scene3d.add(pt2);
+
+  const grid = new THREE.GridHelper(30, 30, 0x1a3a6a, 0x0d1d38);
+  grid.position.y = -0.01;
+  scene3d.add(grid);
+
+  setupOrbitControls(canvas);
+  animate3D();
+}
+
+function updateCameraFromOrbit() {
+  if (!camera3d) return;
+  const r = orbitState.zoom;
+  camera3d.position.x = r * Math.sin(orbitState.rotY) * Math.cos(orbitState.rotX) + orbitState.panX;
+  camera3d.position.y = r * Math.sin(orbitState.rotX) + orbitState.panY;
+  camera3d.position.z = r * Math.cos(orbitState.rotY) * Math.cos(orbitState.rotX);
+  camera3d.lookAt(orbitState.panX, orbitState.panY, 0);
+}
+
+function setupOrbitControls(canvas) {
+  canvas.addEventListener('mousedown', e => {
+    orbitState.dragging = true;
+    orbitState.rightDrag = e.button === 2;
+    orbitState.lastX = e.clientX;
+    orbitState.lastY = e.clientY;
+  });
+  window.addEventListener('mousemove', e => {
+    if (!orbitState.dragging) return;
+    const dx = e.clientX - orbitState.lastX;
+    const dy = e.clientY - orbitState.lastY;
+    if (orbitState.rightDrag) {
+      orbitState.panX -= dx * 0.01;
+      orbitState.panY += dy * 0.01;
+    } else {
+      orbitState.rotY += dx * 0.008;
+      orbitState.rotX = Math.max(-1.4, Math.min(1.4, orbitState.rotX + dy * 0.008));
+    }
+    orbitState.lastX = e.clientX;
+    orbitState.lastY = e.clientY;
+    updateCameraFromOrbit();
+  });
+  window.addEventListener('mouseup', () => orbitState.dragging = false);
+  canvas.addEventListener('wheel', e => {
+    orbitState.zoom = Math.max(2, Math.min(30, orbitState.zoom + e.deltaY * 0.01));
+    updateCameraFromOrbit();
+    e.preventDefault();
+  }, { passive:false });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+function animate3D() {
+  animFrameId = requestAnimationFrame(animate3D);
+  if (renderer3d && scene3d && camera3d) {
+    renderer3d.render(scene3d, camera3d);
+  }
+}
+
+const BIN_COLORS = [
+  0x00d4ff, 0xff6b35, 0x39ff14, 0xffaa00, 0xff3366,
+  0x7b5ea7, 0x00ffd5, 0xff9900, 0x4499ff, 0xff44aa
+];
+
+function render3DBins(binData, capacity) {
+  const toRemove = [];
+  scene3d.traverse(obj => { if (obj.userData.isBinObj) toRemove.push(obj); });
+  toRemove.forEach(o => scene3d.remove(o));
+
+  const binIds = Object.keys(binData);
+  const cols = Math.ceil(Math.sqrt(binIds.length));
+  const spacing = 4.5;
+
+  binIds.forEach((binId, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const x = (col - (cols-1)/2) * spacing;
+    const z = (row - Math.ceil(binIds.length/cols)/2) * spacing;
+
+    const items = binData[binId].items;
+    const totalLoad = binData[binId].load;
+    const overfull = totalLoad > capacity;
+    const color = BIN_COLORS[idx % BIN_COLORS.length];
+    const fillRatio = Math.min(totalLoad / capacity, 1.3);
+
+    const boxGeo = new THREE.BoxGeometry(2.8, 3.2, 2.8);
+    const edges = new THREE.EdgesGeometry(boxGeo);
+    const lineMat = new THREE.LineBasicMaterial({
+      color: overfull ? 0xff3366 : color,
+      transparent: true, opacity: 0.7
+    });
+    const wireframe = new THREE.LineSegments(edges, lineMat);
+    wireframe.position.set(x, 1.6, z);
+    wireframe.userData.isBinObj = true;
+    scene3d.add(wireframe);
+
+    const fillH = Math.min(fillRatio, 1) * 3.0;
+    const fillGeo = new THREE.BoxGeometry(2.4, fillH, 2.4);
+    const fillMat = new THREE.MeshPhongMaterial({
+      color,
+      transparent: true,
+      opacity: overfull ? 0.75 : 0.5,
+      emissive: color,
+      emissiveIntensity: 0.15,
+      side: THREE.FrontSide
+    });
+    const fill = new THREE.Mesh(fillGeo, fillMat);
+    fill.position.set(x, fillH/2 + 0.1, z);
+    fill.userData.isBinObj = true;
+    fill.castShadow = true;
+    scene3d.add(fill);
+
+    if (overfull) {
+      const spikeGeo = new THREE.ConeGeometry(0.3, 0.8, 6);
+      const spikeMat = new THREE.MeshPhongMaterial({ color:0xff3366, emissive:0xff0040, emissiveIntensity:0.5 });
+      const spike = new THREE.Mesh(spikeGeo, spikeMat);
+      spike.position.set(x, 3.6, z);
+      spike.userData.isBinObj = true;
+      scene3d.add(spike);
+    }
+
+    let yOff = 0.15;
+    items.forEach((w, ii) => {
+      const h = Math.max(0.15, w / capacity * 2.5);
+      const geo = new THREE.BoxGeometry(1.8 - ii*0.05, h, 1.8 - ii*0.05);
+      const mat = new THREE.MeshPhongMaterial({
+        color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), ii/items.length * 0.4),
+        transparent: true, opacity: 0.9,
+        emissive: color, emissiveIntensity: 0.1
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, yOff + h/2, z);
+      mesh.castShadow = true;
+      mesh.userData.isBinObj = true;
+      scene3d.add(mesh);
+      yOff += h + 0.05;
+    });
+
+    const spriteCanvas = document.createElement('canvas');
+    spriteCanvas.width = 128; spriteCanvas.height = 48;
+    const sCtx = spriteCanvas.getContext('2d');
+    sCtx.fillStyle = 'rgba(5,10,20,0.8)';
+    sCtx.fillRect(0,0,128,48);
+    sCtx.strokeStyle = overfull ? '#ff3366' : '#00d4ff';
+    sCtx.strokeRect(1,1,126,46);
+    sCtx.font = 'bold 14px monospace';
+    sCtx.fillStyle = overfull ? '#ff3366' : '#00d4ff';
+    sCtx.textAlign = 'center';
+    sCtx.fillText(`BIN ${parseInt(binId)+1}`, 64, 20);
+    sCtx.font = '11px monospace';
+    sCtx.fillStyle = '#c8e0ff';
+    sCtx.fillText(`${totalLoad}/${capacity}`, 64, 38);
+    const spriteTex = new THREE.CanvasTexture(spriteCanvas);
+    const spriteMat = new THREE.SpriteMaterial({ map:spriteTex, transparent:true });
+    const sprite = new THREE.Sprite(spriteMat);
+    sprite.scale.set(2, 0.75, 1);
+    sprite.position.set(x, 4.2, z);
+    sprite.userData.isBinObj = true;
+    scene3d.add(sprite);
+  });
+
+  const span = Math.ceil(Math.sqrt(binIds.length)) * spacing * 0.7;
+  orbitState.zoom = Math.max(6, span + 4);
+  orbitState.rotX = 0.5;
+  orbitState.rotY = 0.5;
+  orbitState.panX = 0; orbitState.panY = 1;
+  updateCameraFromOrbit();
+}
+
+function updateStats(gen, bestF, avgF, worstF, bins, viol, div, maxGen) {
+  document.getElementById('statGen').textContent = gen;
+  document.getElementById('statFit').textContent = bestF;
+  document.getElementById('statBins').textContent = bins;
+  document.getElementById('statViol').textContent = viol;
+  document.getElementById('statAvg').textContent = avgF.toFixed(1);
+  document.getElementById('statDiv').textContent = div + '%';
+  const pct = Math.round(gen/maxGen*100);
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('progPct').textContent = pct + '%';
+}
+
+function renderBinCards(binData, capacity) {
+  const row = document.getElementById('binsRow');
+  row.innerHTML = '';
+  const binIds = Object.keys(binData).sort((a,b)=>+a-+b);
+  const totalItems = binIds.reduce((s,b)=>s+binData[b].items.length,0);
+  const totalCap = binIds.length * capacity;
+  const totalUsed = binIds.reduce((s,b)=>s+binData[b].load,0);
+  document.getElementById('packingInfo').textContent =
+    `${binIds.length} bins · ${totalItems} items · ${Math.round(totalUsed/totalCap*100)}% utilisation`;
+
+  binIds.forEach((bId, idx) => {
+    const {load, items} = binData[bId];
+    const pct = load / capacity * 100;
+    const overfull = load > capacity;
+    const barCls = pct > 100 ? 'danger' : pct > 80 ? 'warn' : 'ok';
+
+    const card = document.createElement('div');
+    card.className = 'bin-card' + (overfull?' overfull':'');
+    card.innerHTML = `
+      <div class="bin-label">BIN ${idx+1}</div>
+      <div class="bin-load">Load: ${load} / ${capacity} (${Math.round(pct)}%)</div>
+      <div class="fill-bar-wrap">
+        <div class="fill-bar ${barCls}" style="width:${Math.min(pct,100)}%"></div>
+      </div>
+      <div class="items-list">
+        ${items.map(w=>`<span class="item-chip">w:${w}</span>`).join('')}
+      </div>
+    `;
+    row.appendChild(card);
+  });
+}
+
+function renderCompTable(weights, capacity, gaResult) {
+  const ffBins  = firstFit(weights, capacity);
+  const ffdBins = firstFitDecreasing(weights, capacity);
+  const nfBins  = nextFit(weights, capacity);
+  const bfBins  = bestFit(weights, capacity);
+
+  const totalLoad = weights.reduce((a,b)=>a+b,0);
+  const eff = n => Math.round(totalLoad/(n*capacity)*100);
+
+  const rows = [
+    ['First Fit (FF)', ffBins, 0, eff(ffBins), '<1ms', ''],
+    ['First Fit Dec. (FFD)', ffdBins, 0, eff(ffdBins), '<1ms', ''],
+    ['Next Fit (NF)', nfBins, 0, eff(nfBins), '<1ms', ''],
+    ['Best Fit (BF)', bfBins, 0, eff(bfBins), '<1ms', ''],
+    ['Genetic Algorithm', gaResult.bins, gaResult.violations, eff(gaResult.bins), gaResult.time+'ms',
+      '<span style="color:var(--accent3)">★ THIS</span>']
+  ];
+
+  const best = Math.min(ffBins, ffdBins, nfBins, bfBins, gaResult.bins);
+
+  document.getElementById('cmpBody').innerHTML = rows.map(r => `
+    <tr>
+      <td>${r[0]} ${r[5]||''}</td>
+      <td style="color:${r[1]===best?'var(--accent3)':'var(--text)'}">${r[1]}</td>
+      <td style="color:${r[2]>0?'var(--danger)':'var(--dim)'}">${r[2]}</td>
+      <td>${r[3]}%</td>
+      <td style="color:var(--dim)">${r[4]}</td>
+    </tr>
+  `).join('');
+}
+
+async function runGA() {
+  if (running) return;
+  running = true;
+  stopFlag = false;
+  document.getElementById('btnRun').disabled = true;
+  document.getElementById('btnRun').textContent = '⏳ RUNNING...';
+
+  const POP_SIZE  = parseInt(document.getElementById('cfgPop').value);
+  const GENS      = parseInt(document.getElementById('cfgGen').value);
+  const BASE_MUT  = parseFloat(document.getElementById('cfgMut').value);
+  const ELITE     = parseInt(document.getElementById('cfgElite').value);
+  const selMethod = document.getElementById('cfgSel').value;
+  const crossMeth = document.getElementById('cfgCross').value;
+  const dataset   = DATASETS[document.getElementById('cfgData').value];
+
+  const weights  = dataset.weights;
+  const capacity = parseInt(document.getElementById('cfgCap').value) || dataset.capacity;
+  const N        = weights.length;
+
+  log(`Dataset: ${dataset.label}`, 'hi');
+  log(`Pop=${POP_SIZE}, Gen=${GENS}, Mut=${BASE_MUT}, Elite=${ELITE}`);
+  log(`Selection: ${selMethod}, Crossover: ${crossMeth}`);
+
+  initChart();
+  init3D();
+
+  const t0 = performance.now();
+  let stagnationCount = 0;
+  let lastBestF = Infinity;
+
+  let pop = [];
+  const ffd = ffdChromosome(weights, capacity);
+  pop.push(ffd);
+  for (let i=1; i<POP_SIZE; i++) pop.push(createChromosome(N));
+
+  let bestEver = pop[0].slice();
+  let bestEverF = fitness(bestEver, weights, capacity);
+
+  for (let gen = 1; gen <= GENS; gen++) {
+    const mutRate = BASE_MUT * (1 - 0.6 * gen/GENS);
+
+    const fitArr = pop.map(c => fitness(c, weights, capacity));
+    const sortedIdx = fitArr.map((_,i)=>i).sort((a,b)=>fitArr[a]-fitArr[b]);
+
+    const bestF  = fitArr[sortedIdx[0]];
+    const worstF = fitArr[sortedIdx[sortedIdx.length-1]];
+    const avgF   = fitArr.reduce((a,b)=>a+b,0) / POP_SIZE;
+
+    if (bestF < bestEverF) {
+      bestEverF = bestF;
+      bestEver = pop[sortedIdx[0]].slice();
+      log(`Gen ${gen}: new best fitness = ${bestF}`, 'hi');
+    }
+
+    if (bestF === lastBestF) stagnationCount++;
+    else { stagnationCount = 0; lastBestF = bestF; }
+
+    if (stagnationCount >= 25) {
+      log(`Gen ${gen}: stagnation → injecting diversity`, 'warn');
+      const cutoff = Math.floor(POP_SIZE * 0.7);
+      for (let i = cutoff; i < POP_SIZE; i++)
+        pop[sortedIdx[i]] = createChromosome(N);
+      stagnationCount = 0;
+    }
+
+    const div = diversity(pop);
+    const bestC = normalise(pop[sortedIdx[0]]);
+    const binsUsed = new Set(bestC).size;
+    const viol = violations(pop[sortedIdx[0]], weights, capacity);
+
+    updateStats(gen, bestF, avgF, worstF, binsUsed, viol, div, GENS);
+    updateChart(gen, bestF, avgF, worstF);
+
+    const newPop = [];
+    for (let e=0; e<Math.min(ELITE, POP_SIZE); e++)
+      newPop.push(pop[sortedIdx[e]].slice());
+
+    while (newPop.length < POP_SIZE) {
+      let p1, p2;
+      if (selMethod === 'tournament') {
+        p1 = tournamentSelect(pop, weights, capacity);
+        p2 = tournamentSelect(pop, weights, capacity);
+      } else if (selMethod === 'roulette') {
+        p1 = rouletteSelect(pop, fitArr);
+        p2 = rouletteSelect(pop, fitArr);
+      } else {
+        p1 = rankSelect(pop, fitArr);
+        p2 = rankSelect(pop, fitArr);
+      }
+
+      let child;
+      if (crossMeth === 'twopoint')      child = twoPointCrossover(p1, p2);
+      else if (crossMeth === 'uniform')  child = uniformCrossover(p1, p2);
+      else                               child = onePointCrossover(p1, p2);
+
+      child = mutate(child, mutRate, N);
+      newPop.push(child);
+    }
+
+    pop = newPop;
+
+    if (gen % 10 === 0) await new Promise(r => setTimeout(r, 0));
+    if (stopFlag) { log('Run stopped by user.', 'err'); break; }
+  }
+
+  const elapsed = Math.round(performance.now() - t0);
+
+  const bestNorm = normalise(bestEver);
+  const binData = {};
+  for (let i=0; i<N; i++) {
+    const b = bestNorm[i];
+    if (!binData[b]) binData[b] = { load:0, items:[] };
+    binData[b].load  += weights[i];
+    binData[b].items.push(weights[i]);
+  }
+
+  const finalBins = Object.keys(binData).length;
+  const finalViol = violations(bestEver, weights, capacity);
+
+  log(`─── DONE in ${elapsed}ms ───`, 'hi');
+  log(`Best solution: ${finalBins} bins, fitness=${bestEverF}, violations=${finalViol}`, 'hi');
+
+  renderBinCards(binData, capacity);
+  render3DBins(binData, capacity);
+  renderCompTable(weights, capacity, { bins:finalBins, violations:finalViol, time:elapsed });
+
+  document.getElementById('statGen').textContent = '✓';
+  document.getElementById('btnRun').disabled = false;
+  document.getElementById('btnRun').textContent = '▶ RUN AGAIN';
+  running = false;
+}
+
+function resetAll() {
+  if (running) { stopFlag = true; }
+  ['statGen','statFit','statBins','statViol','statAvg','statDiv']
+    .forEach(id => document.getElementById(id).textContent = '—');
+  document.getElementById('progressBar').style.width = '0%';
+  document.getElementById('progPct').textContent = '0%';
+  document.getElementById('binsRow').innerHTML =
+    '<div style="color:var(--dim);font-size:0.72rem;padding:20px">Run the algorithm to see bin assignments.</div>';
+  document.getElementById('cmpBody').innerHTML =
+    '<tr><td colspan="5" style="color:var(--dim);text-align:center;padding:14px">Run GA to populate comparison data</td></tr>';
+  document.getElementById('packingInfo').textContent = '';
+  initChart();
+  init3D();
+  document.getElementById('logBox').innerHTML = '<div class="log-line hi">System reset.</div>';
+  document.getElementById('btnRun').disabled = false;
+  document.getElementById('btnRun').textContent = '▶ RUN ALGORITHM';
+}
+
+window.addEventListener('load', () => {
+  initChart();
+  init3D();
+  log('Three.js 3D renderer initialised.', 'hi');
+  log('Chart.js evolution graph ready.', 'hi');
+  log('All GA operators loaded (tournament/roulette/rank, 2pt/uniform/1pt crossover).', 'hi');
+  log('Ready. Press RUN ALGORITHM to start.', 'hi');
+});
+
+window.addEventListener('resize', () => {
+  const canvas = document.getElementById('canvas3d');
+  if (renderer3d) {
+    renderer3d.setSize(canvas.clientWidth, canvas.clientHeight);
+    if (camera3d) {
+      camera3d.aspect = canvas.clientWidth / canvas.clientHeight;
+      camera3d.updateProjectionMatrix();
+    }
+  }
+});
+</script>
+</body>
+</html>
